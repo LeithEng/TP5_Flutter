@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../viewmodels/quotes_view_model.dart';
+import '../bloc/quotes_bloc.dart';
+import '../bloc/quotes_event.dart';
+import '../bloc/quotes_state.dart';
 
 class QuotesPage extends StatefulWidget {
   const QuotesPage({super.key});
@@ -21,9 +23,6 @@ class _QuotesPageState extends State<QuotesPage>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<QuotesViewModel>().loadQuotes();
-    });
   }
 
   @override
@@ -34,8 +33,6 @@ class _QuotesPageState extends State<QuotesPage>
 
   @override
   Widget build(BuildContext context) {
-    final vm = context.watch<QuotesViewModel>();
-
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -47,17 +44,14 @@ class _QuotesPageState extends State<QuotesPage>
         ),
         child: SafeArea(
           child: Column(
-            children: [
-              _buildHeader(context, vm),
-              Expanded(child: _buildBody(vm)),
-            ],
+            children: [_buildHeader(context), Expanded(child: _buildBody())],
           ),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           _animationController.forward(from: 0);
-          context.read<QuotesViewModel>().loadQuotes();
+          context.read<QuotesBloc>().add(const LoadQuotesEvent());
         },
         icon: RotationTransition(
           turns: _animationController,
@@ -70,71 +64,78 @@ class _QuotesPageState extends State<QuotesPage>
     );
   }
 
-  Widget _buildHeader(BuildContext context, QuotesViewModel vm) {
-    return Container(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _buildHeader(BuildContext context) {
+    return BlocBuilder<QuotesBloc, QuotesState>(
+      builder: (context, state) {
+        return Container(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.format_quote,
-                  color: Colors.white,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(width: 16),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Citations Inspirantes',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    Text(
-                      'Top 10 par auteur',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                    child: const Icon(
+                      Icons.format_quote,
+                      color: Colors.white,
+                      size: 32,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 16),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Citations Inspirantes',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Top 10 par auteur',
+                          style: TextStyle(color: Colors.white70, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 16),
+              if (state is QuotesLoaded)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${state.quotes.length} citations',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 16),
-          if (!vm.isLoading && vm.error == null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '${vm.quotes.length} citations',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildBody(QuotesViewModel vm) {
+  Widget _buildBody() {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -148,76 +149,108 @@ class _QuotesPageState extends State<QuotesPage>
           topLeft: Radius.circular(30),
           topRight: Radius.circular(30),
         ),
-        child: switch ((vm.isLoading, vm.error, vm.quotes.isEmpty)) {
-          (true, _, _) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const CircularProgressIndicator(color: Colors.deepPurple),
-                const SizedBox(height: 16),
-                Text(
-                  'Chargement des citations...',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 16),
-                ),
-              ],
-            ),
-          ),
-          (false, String e, _) when e.isNotEmpty => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 64,
-                    color: Colors.red.shade300,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Erreur',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey.shade800,
+        child: BlocBuilder<QuotesBloc, QuotesState>(
+          builder: (context, state) {
+            if (state is QuotesInitial) {
+              // Déclencher le chargement initial
+              context.read<QuotesBloc>().add(const LoadQuotesEvent());
+              return const Center(
+                child: CircularProgressIndicator(color: Colors.deepPurple),
+              );
+            }
+
+            if (state is QuotesLoading) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CircularProgressIndicator(color: Colors.deepPurple),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Chargement des citations...',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 16,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    e,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          (false, _, true) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.sentiment_dissatisfied,
-                  size: 64,
-                  color: Colors.grey.shade400,
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Aucune citation',
-                  style: TextStyle(fontSize: 18, color: Colors.grey.shade600),
+              );
+            }
+
+            if (state is QuotesError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        size: 64,
+                        color: Colors.red.shade300,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Erreur',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey.shade800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        state.message,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-          _ => ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: vm.quotes.length,
-            itemBuilder: (context, index) {
-              final q = vm.quotes[index];
-              return _buildQuoteCard(q, index);
-            },
-          ),
-        },
+              );
+            }
+
+            if (state is QuotesLoaded) {
+              if (state.quotes.isEmpty) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.sentiment_dissatisfied,
+                        size: 64,
+                        color: Colors.grey.shade400,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Aucune citation',
+                        style: TextStyle(
+                          fontSize: 18,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: state.quotes.length,
+                itemBuilder: (context, index) {
+                  final q = state.quotes[index];
+                  return _buildQuoteCard(q, index);
+                },
+              );
+            }
+
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
   }

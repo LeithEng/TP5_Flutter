@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'bloc/quotes_bloc.dart';
 import 'repositories/quote_repository.dart';
 import 'services/quote_service.dart';
-import 'viewmodels/quotes_view_model.dart';
 import 'views/quotes_page.dart';
 
 void main() {
@@ -12,16 +12,13 @@ void main() {
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(
-          create: (_) => QuotesViewModel(QuoteRepository(QuoteService())),
-        ),
-      ],
+    return BlocProvider(
+      create: (context) => QuotesBloc(QuoteRepository(QuoteService())),
       child: MaterialApp(
-        title: 'TP5',
+        title: 'TP5 - BLoC',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         ),
